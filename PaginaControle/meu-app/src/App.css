@@ -80,7 +80,7 @@
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -95,6 +95,71 @@
   font-size: 32px;
   font-weight: 700;
   line-height: 1;
+}
+
+.webcam-card {
+  margin-top: 24px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.webcam-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.webcam-header h2 {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 18px;
+}
+/*
+.webcam-header p {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 14px;
+}
+*/
+.webcam-status {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.webcam-status--active {
+  border-color: #a7d9b6;
+  color: #176b36;
+  background: #eaf7ee;
+}
+
+.webcam-frame {
+  display: grid;
+  min-height: 220px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 8px;
+  background: #111318;
+}
+
+.webcam-frame img {
+  display: block;
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+}
+
+.webcam-frame p {
+  color: #d1d5db;
+  font-size: 15px;
 }
 
 .controls {
@@ -146,6 +211,60 @@
 
 .control-button--stop { /* Cor do botão stop */
   background: #c82333;
+}
+
+/* Estilos para os botões de teste de classificação, serão removidos no futuro */
+.classification-controls {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+
+.classification-controls p {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.classification-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.classification-button {
+  min-width: 110px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.classification-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.classification-button--uso {
+  color: #176b36;
+  border-color: #a7d9b6;
+  background: #eaf7ee;
+}
+
+.classification-button--conserto {
+  color: #805500;
+  border-color: #ead49a;
+  background: #fff7df;
+}
+
+.classification-button--descarte {
+  color: #b42318;
+  border-color: #efb4ad;
+  background: #fff1f0;
 }
 
 .error-message { /* Cor da mensagem de erro e margem superior dela */
