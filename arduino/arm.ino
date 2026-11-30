@@ -9,6 +9,32 @@ meArm arm(
 
 void setup() {
     arm.begin(12, 11, 10, 9);
+
+    Serial1.begin(9600);
+}
+
+void loop() {
+    if (Serial1.available() > 0) {
+        String input = Serial1.readStringUntil('\n');
+        input.trim();
+
+        if (input.startsWith("qr_code=")) {
+            String state = input.substring(String("qr_code=").length(), input.indexOf('.'));
+            String coordinatesString = input.substring(input.indexOf('[') + 1, input.lastIndexOf(']'));
+
+            int objectCoordinates[4][2];
+            for (int i = 0; i < 4; i++) {
+                String vectorString = coordinatesString.substring(coordinatesString.indexOf('[') + 1, coordinatesString.indexOf(']'));
+
+                objectCoordinates[i][0] = vectorString.substring(0, vectorString.indexOf(',')).toInt();
+                objectCoordinates[i][1] = vectorString.substring(vectorString.indexOf(',') + 1).toInt();
+
+                if (i < 3) coordinatesString = coordinatesString.substring(coordinatesString.indexOf(']') + 1);
+            }
+
+            onObjectDetected(objectCoordinates, state);
+        }
+    }
 }
 
 void goToObject(int objectCoordinates[4][2]) {
