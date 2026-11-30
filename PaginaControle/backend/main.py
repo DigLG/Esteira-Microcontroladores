@@ -9,7 +9,9 @@ CORS(app, origins = ["http://localhost:5173"])
 servidor = MongoClient("localhost", 27017)
 databank = servidor["DailyLog"]
 registrosDiarios = databank["Daily Log"]
+#caixasAvaliadas = databank.create_collection("Caixas Avaliadas")
 registrosDiarios.create_index("data", unique=True)
+caixasAvaliadas = databank["Caixas Avaliadas"]
 
 contagensIniciais = {
     "descarte": 0,
@@ -77,7 +79,14 @@ def classificar():
         }), 400
 
     dataHoje = datetime.now().date().isoformat()
+    dataHojePrecisa = datetime.now()
     obterRegistroDiario(dataHoje)
+
+    caixasAvaliadas.insert_one(
+        {"data": dataHojePrecisa,
+        "destino": destino}
+    )
+
     registrosDiarios.update_one(
         {"data": dataHoje},
         {"$inc": {destino: 1, "total": 1}}
