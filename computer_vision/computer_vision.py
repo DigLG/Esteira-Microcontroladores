@@ -1,4 +1,4 @@
-__DEBUG = False
+__DEBUG = True
 
 from object import Object
 from time import sleep
@@ -67,12 +67,13 @@ def __look_for_object(image) -> list[list[int]] | None:
 
     for contour in contours:
         rect = minAreaRect(contour)
-        _, (width, height), _ = rect
+        _, (width, height), angle = rect
 
         if width * height > object_min_area:
             box = boxPoints(rect)
             if __DEBUG:
                 print(f'Area: {width * height}')
+                print(f'Angulo: {angle}')
                 imshow('Imagem filtrada', filtered_image)
                 drawContours(image, int32([box]), 0, color = (0, 0, 255), thickness = 2)
                 imshow('Objeto identificado', image)
