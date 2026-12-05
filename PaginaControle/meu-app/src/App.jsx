@@ -13,7 +13,8 @@ const indicadores = [
 const enderecoFeed = 'http://localhost:8000/video'
 
 function App() {
-  const destinoAtual = 'Aguardando classificação' // será usado no futuro para mostrar destino da caixa atual
+  const [destinoAtual, setDestinoAtual] = useState('Aguardando classificação')
+  const [ultimaLeituraQr, setUltimaLeituraQr] = useState(null)
   const [status, setStatus] = useState('stopped') // estado atual do processo
   const [contagens, setContagens] = useState({
     uso: 0,
@@ -23,6 +24,7 @@ function App() {
   })
   const [mensagemErro, setMensagemErro] = useState('') // texto de erro
   const [mensagemErroIndicadores, setMensagemErroIndicadores] = useState('')
+  const [indicadoresVisiveis, setIndicadoresVisiveis] = useState(false)
   const [carregando, setCarregando] = useState(false) // indica se está aguardando resposta do backend
   const [feedDisponivel, setFeedDisponivel] = useState(false)
   const [erroFeed, setErroFeed] = useState(false)
@@ -40,7 +42,14 @@ function App() {
         }
         const data = await response.json()
         if (ativo) {
-          setContagens(data)
+          const {
+            destinoAtual: novoDestinoAtual,
+            ultimaLeituraQr: novaUltimaLeituraQr,
+            ...novasContagens
+          } = data
+          setContagens(novasContagens)
+          setDestinoAtual(novoDestinoAtual)
+          setUltimaLeituraQr(novaUltimaLeituraQr)
           setMensagemErroIndicadores('')
         }
       } catch (error) {
@@ -61,6 +70,19 @@ function App() {
       window.clearTimeout(timeoutId)
     }
   }, [])
+
+  useEffect(() => {
+    if (ultimaLeituraQr === null) {
+      return
+    }
+
+    const tempoRestante = Math.max(0, ultimaLeituraQr + 10000 - Date.now())
+    const timeoutId = window.setTimeout(
+      () => setDestinoAtual('Aguardando classificação'),
+      tempoRestante,
+    )
+    return () => window.clearTimeout(timeoutId)
+  }, [ultimaLeituraQr])
 
   useEffect(() => {
     if (status === 'stopped') {
@@ -88,6 +110,12 @@ function App() {
       }
       const data = await response.json()
       setStatus(data.status)
+      if (status === 'stopped' && data.status === 'playing') {
+        // Solicita uma nova conexão de vídeo depois de iniciar novamente
+        setFeedDisponivel(false)
+        setErroFeed(false)
+        setTentativaFeed((tentativaAtual) => tentativaAtual + 1)
+      }
     } catch (error) {
       console.error('Erro ao chamar Play/Pause:', error)
       setMensagemErro('Falha ao executar Play/Pause')
@@ -102,15 +130,16 @@ function App() {
 
     try {
       const response = await fetch('http://localhost:8000/stop')
+      const data = await response.json()
       if (!response.ok) { // Verifica se a resposta do backend foi bem-sucedida
-        throw new Error(`Backend respondeu com status ${response.status}`)
+        throw new Error(data.erro || `Backend respondeu com status ${response.status}`)
       }
-      setStatus('stopped')
+      setStatus(data.status)
       setFeedDisponivel(false)
       setErroFeed(false)
     } catch (error) {
       console.error('Erro ao chamar Stop:', error)
-      setMensagemErro('Falha ao interromper o processo')
+      setMensagemErro(`Falha ao interromper o processo: ${error.message}`)
     } finally {
       setCarregando(false)
     }
@@ -167,15 +196,30 @@ function App() {
         <h2>Máquina direcionada para</h2>
         <p>{destinoAtual}</p>
       </section>
-
-      <section className="metrics-grid" aria-label="Resumo de máquinas">
-        {/* Percorre o array de indicadores */}
-        {indicadores.map((indicador) => (
-          <article className="metric-card" key={indicador.titulo}>
-            <h2>{indicador.titulo}</h2>
-            <p>{indicador.campo ? contagens[indicador.campo] : indicador.valor}</p>
-          </article>
-        ))}
+      {/* Seção de indicadores */}
+      <section className="metrics-section" aria-labelledby="metrics-title">
+        <div className="metrics-header">
+          <h2 id="metrics-title">Indicadores</h2>
+          <button
+            className="metrics-toggle"
+            type="button"
+            aria-expanded={indicadoresVisiveis}
+            aria-controls="metrics-grid"
+            onClick={() => setIndicadoresVisiveis((visiveis) => !visiveis)}
+          >
+            {indicadoresVisiveis ? 'Ocultar' : 'Mostrar'}
+          </button>
+        </div>
+        {indicadoresVisiveis && (
+          <div className="metrics-grid" id="metrics-grid">
+            {indicadores.map((indicador) => (
+              <article className="metric-card" key={indicador.titulo}>
+                <h2>{indicador.titulo}</h2>
+                <p>{indicador.campo ? contagens[indicador.campo] : indicador.valor}</p>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
       {/* Seção da webcam - Isso provavelmente será alterado no futuro */}
       <section className="webcam-card" aria-labelledby="webcam-title">
@@ -193,12 +237,12 @@ function App() {
                   : 'Conectando'}
           </span>
         </div>
-
+        {/* Seção do feed da webcam */}
         <div className="webcam-frame">
           {status !== 'stopped' && (
             <img
               key={tentativaFeed}
-              src={enderecoFeed}
+              src={`${enderecoFeed}?session=${tentativaFeed}`}
               alt="Feed ao vivo da webcam"
               onLoad={() => {
                 setFeedDisponivel(true)

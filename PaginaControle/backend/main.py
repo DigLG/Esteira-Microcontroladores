@@ -1,7 +1,20 @@
+import atexit
+from time import monotonic, sleep
 from flask import Flask, jsonify, request
+from flask import Response, stream_with_context
 from flask_cors import CORS
 from datetime import datetime
 from pymongo import MongoClient
+from pymongo.errors import PyMongoError
+from computer_vision import (
+    get_camera_error,
+    get_camera_session,
+    get_latest_frame,
+    is_camera_session_running,
+    on_qr_code_detected,
+    start_camera,
+    stop_camera,
+)
 
 app = Flask(__name__)
 CORS(app, origins = ["http://localhost:5173"])
@@ -9,8 +22,7 @@ CORS(app, origins = ["http://localhost:5173"])
 servidor = MongoClient("localhost", 27017)
 databank = servidor["DailyLog"]
 registrosDiarios = databank["Daily Log"]
-#caixasAvaliadas = databank.create_collection("Caixas Avaliadas")
-registrosDiarios.create_index("data", unique=True)
+registrosTotais = databank["Total Log"]
 caixasAvaliadas = databank["Caixas Avaliadas"]
 
 contagensIniciais = {
@@ -20,49 +32,170 @@ contagensIniciais = {
     "total": 0,
 }
 
-def obterRegistroDiario(data=None):
-    # Extrai somente a data atual e converte para o formato YYYY-MM-DD
-    dataHoje = data or datetime.now().date().isoformat()
-    registrosDiarios.update_one(
-        {"data": dataHoje}, # Tenta encontrar o registro do dia atual
-        {"$setOnInsert": {"data": dataHoje, **contagensIniciais}}, # Dados iniciais se não existir
-        upsert=True # Cria um novo registro se não existir
-    )
-    registroDiario = registrosDiarios.find_one({"data": dataHoje})
-    
-    # Failsafe para adicionar campos ausentes no registro diário
+def obterContagensLegadas():
+    resultados = registrosDiarios.aggregate([
+        {
+            "$group": {
+                "_id": None,
+                **{
+                    campo: {"$sum": {"$ifNull": [f"${campo}", 0]}}
+                    for campo in contagensIniciais
+                },
+            }
+        }
+    ])
+    contagens = next(resultados, {})
+    return {
+        campo: contagens.get(campo, valor)
+        for campo, valor in contagensIniciais.items()
+    }
+
+
+def obterRegistroTotal():
+    registroTotal = registrosTotais.find_one({"_id": "total"})
+    if registroTotal is None:
+        registrosTotais.update_one(
+            {"_id": "total"},
+            {"$setOnInsert": obterContagensLegadas()},
+            upsert=True,
+        )
+        registroTotal = registrosTotais.find_one({"_id": "total"})
+
     contagensAusentes = {
         campo: valor
         for campo, valor in contagensIniciais.items()
-        if registroDiario.get(campo) is None
+        if registroTotal.get(campo) is None
     }
     if contagensAusentes:
-        registrosDiarios.update_one(
-            {"_id": registroDiario["_id"]},
+        registrosTotais.update_one(
+            {"_id": "total"},
             {"$set": contagensAusentes}
         )
-        registroDiario.update(contagensAusentes)
-    return registroDiario
+        registroTotal.update(contagensAusentes)
+    return registroTotal
 
 
-obterRegistroDiario()
+obterRegistroTotal()
 
 #Temporário para teste, depois será substituído e/ou removido
 buttonPlayPause = False
+ultimaClassificacaoQr = {
+    "destino": "Aguardando classificação",
+    "instante": None,
+}
 
-# Pré estabelecimento da rota, pode ser alterada ou removida no futuro
+
+def registrarClassificacao(destino):
+    dataHora = datetime.now()
+    caixasAvaliadas.insert_one({
+        "data": dataHora,
+        "destino": destino,
+    })
+    registrosTotais.update_one(
+        {"_id": "total"},
+        {"$inc": {destino: 1, "total": 1}}
+    )
+    registro = registrosTotais.find_one({"_id": "total"})
+    return {
+        campo: registro[campo]
+        for campo in contagensIniciais
+    }
+
+
+def classificarQrCode(textoQr):
+    global ultimaClassificacaoQr
+
+    destinosPorQr = {
+        "confirmar": "uso",
+        "repetir": "conserto",
+        "cancelar": "descarte",
+    }
+    rotulosDestinos = {
+        "uso": "Uso",
+        "conserto": "Conserto",
+        "descarte": "Descarte",
+    }
+    destino = destinosPorQr.get(textoQr.strip().lower())
+    if destino is None:
+        print(f"QR Code ignorado: texto sem classificação configurada ({textoQr!r})")
+        return
+
+    instanteLeitura = int(datetime.now().timestamp() * 1000)
+    try:
+        registrarClassificacao(destino)
+        ultimaClassificacaoQr = {
+            "destino": rotulosDestinos[destino],
+            "instante": instanteLeitura,
+        }
+        print(f"QR Code {textoQr!r}: classificação registrada como {destino}.")
+    except PyMongoError as error:
+        print(f"Erro ao registrar classificação do QR Code {textoQr!r}: {error}")
+
+
+on_qr_code_detected.append(classificarQrCode)
+
+
 @app.route('/video')
 def video():
-    print("Requisição de vídeo para exibição recebida")
-    return jsonify({"status": "ok"})
+    if not start_camera():
+        return jsonify({"erro": get_camera_error()}), 503
+
+    # Vincula esta resposta à sessão atual
+    session = get_camera_session()
+    # Aguarda até que a câmera envie o primeiro frame ou até que a sessão seja encerrada
+    limite = monotonic() + 3
+    frame = get_latest_frame()
+    while frame is None and is_camera_session_running(session) and monotonic() < limite:
+        sleep(0.05)
+        frame = get_latest_frame()
+
+    if frame is None:
+        return jsonify({
+            "erro": get_camera_error() or "A câmera não enviou imagens."
+        }), 503
+    
+    def transmitirFrames():
+        while is_camera_session_running(session):
+            frameAtual = get_latest_frame()
+            if frameAtual is None:
+                sleep(0.05)
+                continue
+            # Envia o frame atual para o cliente
+            yield (
+                b'--frame\r\n' # b = Formato de bytes, frame = separador de frames
+                b'Content-Type: image/jpeg\r\n\r\n' # Informa que é uma imagem jpeg
+                + frameAtual # Contem os bytes da imagem
+                + b'\r\n' # Informa que terminou o frame
+            )
+    # cria uma resposta HTTP
+    response = Response(
+        stream_with_context(transmitirFrames()),
+        mimetype='multipart/x-mixed-replace; boundary=frame', # Informa que é uma transmissão de múltiplos frames
+    )
+    # Impede o navegador de utilizar uma transmissão antiga em cache
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response
 
 @app.route('/indicadores')
 def obterIndicadores():
-    registro = obterRegistroDiario()
-    return jsonify({
+    registro = obterRegistroTotal()
+    ultima = ultimaClassificacaoQr
+    destinoAtual = ultima["destino"]
+    if (
+        ultima["instante"] is None
+        or datetime.now().timestamp() * 1000 - ultima["instante"] >= 10000
+    ):
+        destinoAtual = "Aguardando classificação"
+
+    dados = {
         campo: registro[campo]
         for campo in contagensIniciais
+    }
+    dados.update({
+        "destinoAtual": destinoAtual,
+        "ultimaLeituraQr": ultima["instante"],
     })
+    return jsonify(dados)
 
 # Rota para classificar o destino de uma máquina, methods POST para receber dados JSON
 # Possivelmente será removida e/ou alterada no futuro
@@ -78,24 +211,7 @@ def classificar():
             "erro": "O destino deve ser 'uso', 'conserto' ou 'descarte'."
         }), 400
 
-    dataHoje = datetime.now().date().isoformat()
-    dataHojePrecisa = datetime.now()
-    obterRegistroDiario(dataHoje)
-
-    caixasAvaliadas.insert_one(
-        {"data": dataHojePrecisa,
-        "destino": destino}
-    )
-
-    registrosDiarios.update_one(
-        {"data": dataHoje},
-        {"$inc": {destino: 1, "total": 1}}
-    )
-    registro = registrosDiarios.find_one({"data": dataHoje})
-    return jsonify({
-        campo: registro[campo]
-        for campo in contagensIniciais
-    })
+    return jsonify(registrarClassificacao(destino))
 
 @app.route('/playpause')
 def playpause():
@@ -113,8 +229,14 @@ def playpause():
 def stop():
     global buttonPlayPause
     buttonPlayPause = False
+    if not stop_camera():
+        # Informa ao cliente que a câmera ainda não confirmou o encerramento.
+        return jsonify({"erro": get_camera_error()}), 503
     print("Interrompendo")
     return jsonify({"status": "stopped"})
 
+
+atexit.register(stop_camera)
+
 if __name__ == '__main__':
-    app.run(port = 8000, debug = True)
+    app.run(port = 8000, debug = True, use_reloader = False)
