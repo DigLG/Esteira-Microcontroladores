@@ -8,7 +8,7 @@ const indicadores = [
   { titulo: 'Máquinas direcionadas para conserto', campo: 'conserto' },
   { titulo: 'Máquinas direcionadas para descarte', campo: 'descarte' },
   { titulo: 'Total de máquinas direcionadas', campo: 'total' },
-  { titulo: 'Máquinas avaliadas no último minuto', valor: 0 }, // Temporário
+  { titulo: 'Máquinas avaliadas na última hora', valor: 0 }, // Temporário
 ]
 const enderecoFeed = 'http://localhost:8000/video'
 
@@ -75,7 +75,7 @@ function App() {
     if (ultimaLeituraQr === null) {
       return
     }
-
+    // Calcula o tempo restante até que a mensagem "Aguardando classificação" seja exibida (10 segundos após a ultima leitura do QR code)
     const tempoRestante = Math.max(0, ultimaLeituraQr + 10000 - Date.now())
     const timeoutId = window.setTimeout(
       () => setDestinoAtual('Aguardando classificação'),
@@ -210,6 +210,7 @@ function App() {
             {indicadoresVisiveis ? 'Ocultar' : 'Mostrar'}
           </button>
         </div>
+        {/* Mostra os indicadores apenas se estiverem visíveis */}
         {indicadoresVisiveis && (
           <div className="metrics-grid" id="metrics-grid">
             {indicadores.map((indicador) => (

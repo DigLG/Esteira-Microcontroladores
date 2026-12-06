@@ -84,7 +84,6 @@ ultimaClassificacaoQr = {
     "instante": None,
 }
 
-
 def registrarClassificacao(destino):
     dataHora = datetime.now()
     caixasAvaliadas.insert_one({
@@ -104,7 +103,7 @@ def registrarClassificacao(destino):
 
 def classificarQrCode(textoQr):
     global ultimaClassificacaoQr
-
+    # Os QR codes que usamos contém as palavras "confirmar", "repetir" ou "cancelar", fiz essa mudança para compatibilização
     destinosPorQr = {
         "confirmar": "uso",
         "repetir": "conserto",
@@ -120,7 +119,7 @@ def classificarQrCode(textoQr):
         print(f"QR Code ignorado: texto sem classificação configurada ({textoQr!r})")
         return
 
-    instanteLeitura = int(datetime.now().timestamp() * 1000)
+    instanteLeitura = datetime.now()
     try:
         registrarClassificacao(destino)
         ultimaClassificacaoQr = {
@@ -131,7 +130,7 @@ def classificarQrCode(textoQr):
     except PyMongoError as error:
         print(f"Erro ao registrar classificação do QR Code {textoQr!r}: {error}")
 
-
+# Obtem a lista de callbacks para QR codes detectados e adiciona a função de classificação
 on_qr_code_detected.append(classificarQrCode)
 
 
@@ -139,7 +138,6 @@ on_qr_code_detected.append(classificarQrCode)
 def video():
     if not start_camera():
         return jsonify({"erro": get_camera_error()}), 503
-
     # Vincula esta resposta à sessão atual
     session = get_camera_session()
     # Aguarda até que a câmera envie o primeiro frame ou até que a sessão seja encerrada
@@ -235,7 +233,7 @@ def stop():
     print("Interrompendo")
     return jsonify({"status": "stopped"})
 
-
+# Registra a função de encerramento da câmera para ser chamada quando o programa terminar
 atexit.register(stop_camera)
 
 if __name__ == '__main__':

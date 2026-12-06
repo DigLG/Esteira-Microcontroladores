@@ -54,10 +54,10 @@ __should_look_for_object: bool = False
 __identified_objects: list[Object] = []
 __last_identified_qr_code: str = None
 __last_identified_rotation: list[list[int]] = None
-__active_qr_code: str | None = None
-__qr_code_missing_since: float | None = None
-qr_code_reset_delay_seconds = 0.75
-on_qr_code_detected: list[callable] = []
+__active_qr_code: str | None = None # Mantém o último QR code identificado
+__qr_code_missing_since: float | None = None # Mantém o tempo desde que o QR code foi perdido
+qr_code_reset_delay_seconds = 0.75 # Tempo em segundos para considerar que o QR code foi perdido e resetar o estado
+on_qr_code_detected: list[callable] = [] # Lista de funções a serem chamadas quando um QR code for detectado eada função recebe o QR code como parâmetro
 
 
 def get_last_identified_object() -> Object | None:
@@ -114,7 +114,8 @@ def __capture_frames(capture, running_event, session):
     global __last_identified_qr_code, __last_identified_rotation
     global __should_look_for_object
     global __active_qr_code, __qr_code_missing_since
-
+    
+    # Captura frames da câmera, detecta QR codes e objetos, chama funções de callback e atualiza o último frame
     try:
         while running_event.is_set():
             success, image = capture.read()
@@ -169,7 +170,7 @@ def __capture_frames(capture, running_event, session):
                 imshow('Camera', image)
                 if waitKey(1) & 0xFF == ord('q'):
                     break
-
+            # Codifica a imagem em JPEG para envio ao cliente
             encoded, frame = imencode('.jpg', image)
             if encoded:
                 with __latest_frame_lock:
@@ -186,7 +187,7 @@ def __capture_frames(capture, running_event, session):
         if __camera_session == session:
             __camera_running.clear()
 
-
+# Função para iniciar a captura da câmera
 def start_camera() -> bool:
     global __camera_capture, __camera_thread, __camera_error
     global __camera_running, __camera_session, __latest_frame
@@ -229,21 +230,20 @@ def start_camera() -> bool:
         __camera_thread = Thread(
             target=__capture_frames,
             args=(capture, running_event, session),
-            daemon=True,
+            daemon=True, # Mantém a thread em segundo plano para que o programa possa encerrar sem aguardar
         )
         __camera_thread.start()
         return True
 
-
+# Expõe o último frame ao cliente
 def get_latest_frame() -> bytes | None:
     with __latest_frame_lock:
         return __latest_frame
 
-
 def get_camera_error() -> str | None:
     return __camera_error
 
-
+# Estado da câmera
 def is_camera_running() -> bool:
     return __camera_running.is_set()
 
