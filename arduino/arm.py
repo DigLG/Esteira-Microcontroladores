@@ -1,7 +1,9 @@
 from phantomx.robot import PhantomX
 from computer_vision.object import Object
+from serial import Serial
 
-arm = PhantomX("COM3")
+__arm = PhantomX("COM3")
+__serial = Serial(port = 'COM3', baudrate = 9600, timeout = 0.01)
 
 __OBJECT_HEIGHT = 130
 __TRASH_HEIGHT = 100
@@ -13,13 +15,14 @@ __positions_by_state = {
 }
 
 def on_object_detected(object: Object):
-    arm.open_gripper()
+    __arm.open_gripper()
     x, y, z = __get_coordinates_in_robot_space(object.rotation_points)
-    arm.move_to(x, y, z)
-    arm.close_gripper()
+    __arm.move_to(x, y, z)
+    __arm.close_gripper()
 
-    arm.move_to(__positions_by_state[object.qr_code])
-    arm.open_gripper()
+    __arm.move_to(__positions_by_state[object.qr_code])
+    __arm.open_gripper()
+    __serial.write("object dropped\n".encode('UTF-8'))
 
 
 def __get_coordinates_in_robot_space(vectors: list[list[int]]):
