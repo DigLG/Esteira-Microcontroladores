@@ -5,6 +5,7 @@ from collections import namedtuple
 from math import radians, degrees, pi
 
 from . import kinematics as kin
+from .arbotix import P_TORQUE_LIMIT_L
 
 Pose = namedtuple("Pose", "x y z pitch")
 Pose.__str__ = lambda p: "Pose(x=%.3f, y=%.3f, z=%.3f, pitch=%.1f deg)" % (
@@ -13,7 +14,11 @@ Pose.__str__ = lambda p: "Pose(x=%.3f, y=%.3f, z=%.3f, pitch=%.1f deg)" % (
 # --- Hardware configuration (from phantomx_arm_bringup/config/phantomx_arm.yaml)
 ARM_IDS = [1, 2, 3, 4]         # shoulder_pan, shoulder_lift, elbow_flex, wrist_flex
 GRIPPER_ID = 5
-GRIPPER_LIMITS = (radians(-145), 0.0)
+# Gripper servo travel, measured on the real arm (2026-12-07). The gripper is a
+# crank linkage: the fingers are widest near -0.4 rad and close steadily down
+# to -2.5 rad. Past -0.4 the linkage starts closing again, so it is the limit.
+GRIPPER_LIMITS = (-2.5, -0.4)
+GRIPPER_TORQUE = 512           # out of 1023: grip force, also stops it overheating
 DISTANCE_PIN = 0               # analog pin of the IR distance sensor
 
 # AX-12: 1024 ticks over 300 degrees, 512 = 0 rad
@@ -45,7 +50,7 @@ class PhantomX:
     """
 
     gripper_open_angle = -0.4
-    gripper_closed_angle = -0.7
+    gripper_closed_angle = -2.5   # fully closed; it stops earlier on an object
 
     def __init__(self, port="/dev/ttyUSB0", simulate=False, speed=0.8, verbose=True):
         """speed: default speed of the fastest joint, in rad/s (max 1.57)."""
@@ -156,6 +161,7 @@ class PhantomX:
         self._bus.set_positions_and_speeds(items)
         if wait:
             self._wait(ARM_IDS, timeout=duration * 2 + 2.0)
+            self._correct(joints)
             err = max(abs(a - b) for a, b in zip(self.get_joints(), joints))
             if err > radians(5):
                 self._log("warning: arm stopped %.1f deg away from the target "
@@ -188,6 +194,27 @@ class PhantomX:
         """Arm straight up."""
         self.move_joints(HOME, speed=speed)
 
+    def _correct(self, joints, passes=2):
+        """Compensate for gravity sag.
+
+        AX-12 servos stop a little short of the goal when they carry a load,
+        so the gripper ends up a few mm too low. Read where each joint stopped
+        and send the goal again, shifted by that error.
+        """
+        command = list(joints)
+        for _ in range(passes):
+            actual = self.get_joints()
+            errors = [t - a for t, a in zip(joints, actual)]
+            if max(abs(e) for e in errors) < 1.5 * RAD_PER_TICK:
+                return
+            items = []
+            for k, (sid, e) in enumerate(zip(ARM_IDS, errors)):
+                # limit the shift so a blocked joint is not pushed hard
+                command[k] += max(-radians(4), min(radians(4), e))
+                items.append((sid, angle_to_ticks(command[k]), 40))
+            self._bus.set_positions_and_speeds(items)
+            self._wait(ARM_IDS, timeout=1.5)
+
     def _wait(self, ids, timeout):
         time.sleep(0.1)  # let the servos start moving
         deadline = time.time() + timeout
@@ -199,19 +226,20 @@ class PhantomX:
 
     # ---------------------------------------------------------------- gripper
     def set_gripper(self, angle, wait=True):
-        """Gripper servo angle in radians (-2.53 .. 0)."""
+        """Gripper servo angle in radians: -0.4 = open ... -2.5 = closed."""
         lo, hi = GRIPPER_LIMITS
         if not lo <= angle <= hi:
             raise ValueError("gripper angle %.2f outside [%.2f, %.2f]" % (angle, lo, hi))
         if self.simulate:
             self._sim_gripper = angle
             return
-        self._bus.set_speed(GRIPPER_ID, 150)
+        self._bus.write(GRIPPER_ID, P_TORQUE_LIMIT_L, [GRIPPER_TORQUE & 0xFF, GRIPPER_TORQUE >> 8])
+        self._bus.set_speed(GRIPPER_ID, 200)
         self._bus.set_position(GRIPPER_ID, angle_to_ticks(angle))
         if wait:
             # when it grabs an object the servo stalls and keeps "moving", so
             # a fixed delay is more reliable than waiting for it to stop
-            time.sleep(1.0)
+            time.sleep(1.5)
 
     def open_gripper(self):
         self.set_gripper(self.gripper_open_angle)

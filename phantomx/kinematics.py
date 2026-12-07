@@ -25,7 +25,7 @@ toward the outside of the robot:
     pitch = +pi/2   gripper pointing straight up
 """
 
-from math import atan2, acos, cos, sin, hypot, pi, radians
+from math import atan2, acos, cos, sin, hypot, pi, radians, degrees
 
 # --- Geometry (meters) -------------------------------------------------------
 SHOULDER_HEIGHT = 0.0605  # arm base -> shoulder lift axis
@@ -33,13 +33,18 @@ UPPER_ARM = 0.106         # shoulder lift axis -> elbow axis
 FOREARM = 0.106           # elbow axis -> wrist axis
 HAND = 0.112              # wrist axis -> gripper_link (end-effector point)
 
-# --- Joint limits (radians), from phantomx_arm_bringup/config/phantomx_arm.yaml
+# --- Joint limits (radians)
+# For each side, the wider of:
+#   - the old ROS limits (phantomx_arm_bringup/config/phantomx_arm.yaml)
+#   - the range measured by hand on the real arm with examples/calibrate_limits.py
+#     (2026-12-07), minus a 3 degree margin so the servo never pushes on a hard stop.
+# To recalibrate: run examples/calibrate_limits.py and edit these numbers.
 JOINT_NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex"]
 JOINT_LIMITS = [
-    (radians(-140), radians(140)),
-    (radians(-119), radians(126)),
-    (radians(-139), radians(136)),
-    (radians(-98), radians(96)),
+    (radians(-140), radians(140)),   # yaml (measured range was inside it)
+    (radians(-128.5), radians(126)), # min measured -131.5 deg; max from yaml
+    (radians(-139), radians(142.9)), # min from yaml; max measured 145.9 deg
+    (radians(-104.2), radians(96)),  # min measured -107.2 deg; max from yaml
 ]
 
 
@@ -110,8 +115,12 @@ def _planar_ik(r, z, pitch, elbow_sign):
     return wrap(q2), wrap(q3), wrap(q4)
 
 
-def inverse_all(x, y, z, pitch):
-    """All joint solutions (within limits) reaching (x, y, z) with this pitch."""
+def inverse_all(x, y, z, pitch, rejected=None):
+    """All joint solutions (within limits) reaching (x, y, z) with this pitch.
+
+    Solutions that reach the point but break a joint limit are appended to
+    ``rejected`` (if a list is given), to explain the failure.
+    """
     r = hypot(x, y)
     if r < 1e-9:
         pans = [(0.0, 1.0), (pi, -1.0)]  # directly above the base: any pan works
@@ -128,7 +137,22 @@ def inverse_all(x, y, z, pitch):
             joints = [wrap(pan)] + [side * q for q in sol]
             if within_limits(joints):
                 out.append(joints)
+            elif rejected is not None:
+                rejected.append(joints)
     return out
+
+
+def _limit_reason(rejected):
+    """Describe the joint limit that the 'least bad' rejected solution breaks."""
+    def excess(j):
+        return sum(max(0.0, lo - q, q - hi) for q, (lo, hi) in zip(j, JOINT_LIMITS))
+    best = min(rejected, key=excess)
+    parts = []
+    for name, q, (lo, hi) in zip(JOINT_NAMES, best, JOINT_LIMITS):
+        if q < lo or q > hi:
+            parts.append("%s would need %.0f deg (limits %.0f..%.0f)"
+                         % (name, degrees(q), degrees(lo), degrees(hi)))
+    return ", ".join(parts)
 
 
 def _closest(solutions, current):
@@ -146,11 +170,14 @@ def inverse(x, y, z, pitch=None, current=None):
     Raises UnreachableError if the pose cannot be reached.
     """
     if pitch is not None:
-        sols = inverse_all(x, y, z, pitch)
+        rejected = []
+        sols = inverse_all(x, y, z, pitch, rejected)
         if not sols:
-            raise UnreachableError(
-                "cannot reach x=%.3f y=%.3f z=%.3f with pitch=%.2f rad"
-                % (x, y, z, pitch))
+            where = "x=%.3f y=%.3f z=%.3f with pitch=%.2f rad" % (x, y, z, pitch)
+            if not rejected:
+                raise UnreachableError("cannot reach %s: too far from the shoulder" % where)
+            raise UnreachableError("cannot reach %s: %s. Try another pitch, or pitch=None"
+                                   % (where, _limit_reason(rejected)))
         return _closest(sols, current)
 
     # search pitches starting at straight down, moving away in 1 degree steps

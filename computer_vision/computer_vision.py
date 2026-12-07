@@ -1,6 +1,7 @@
 __DEBUG = True
 
 from object import Object
+from arduino.arm import on_object_detected
 from time import sleep
 from serial import Serial
 from cv2 import VideoCapture, QRCodeDetector, COLOR_BGR2HSV, RETR_TREE, CHAIN_APPROX_SIMPLE, cvtColor, inRange, findContours, minAreaRect, boxPoints
@@ -23,6 +24,7 @@ __qr_code_detector = QRCodeDetector()
 
 on_object_identified: list[callable] = [
     # lambda object: __serial.write(f"{object}\n".encode('UTF-8')),
+    on_object_detected,
 ]
 '''
 Adicione funções nessa lista para ativarem quando um objeto for identificado (qr code e rotação).
