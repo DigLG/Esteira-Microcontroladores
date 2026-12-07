@@ -19,8 +19,8 @@ void setup () {
 }
 
 void velocidade(){
-  analogWrite(5, 550);
-  analogWrite(6, 0);
+  digitalWrite(5, LOW);
+  digitalWrite(6, HIGH);
 }
 
 void loop () {
@@ -31,7 +31,7 @@ void loop () {
   //Exibe informacoes no serial monitor
   
   if (etapa == 1){
-    if (cmMsec > 25) {
+    if (cmMsec > 30) {
       velocidade();
       Serial.print("Distancia em cm: ");
       Serial.println(cmMsec);
