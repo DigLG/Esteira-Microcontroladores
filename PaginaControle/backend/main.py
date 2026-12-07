@@ -119,7 +119,7 @@ def classificarQrCode(textoQr):
         print(f"QR Code ignorado: texto sem classificação configurada ({textoQr!r})")
         return
 
-    instanteLeitura = datetime.now()
+    instanteLeitura = int(datetime.now().timestamp() * 1000)
     try:
         registrarClassificacao(destino)
         ultimaClassificacaoQr = {
