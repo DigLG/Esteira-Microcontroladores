@@ -8,7 +8,7 @@ const indicadores = [
   { titulo: 'Máquinas direcionadas para conserto', campo: 'conserto' },
   { titulo: 'Máquinas direcionadas para descarte', campo: 'descarte' },
   { titulo: 'Total de máquinas direcionadas', campo: 'total' },
-  { titulo: 'Máquinas avaliadas na última hora', valor: 0 }, // Temporário
+  { titulo: 'Máquinas avaliadas na última hora', campo: 'avaliadasUltimaHora' },
 ]
 const enderecoFeed = 'http://localhost:8000/video'
 
@@ -21,6 +21,7 @@ function App() {
     conserto: 0,
     descarte: 0,
     total: 0,
+    avaliadasUltimaHora: 0,
   })
   const [mensagemErro, setMensagemErro] = useState('') // texto de erro
   const [mensagemErroIndicadores, setMensagemErroIndicadores] = useState('')
@@ -162,7 +163,10 @@ function App() {
         throw new Error(`Backend respondeu com status ${response.status}`)
       }
       const data = await response.json()
-      setContagens(data)
+      setContagens((contagensAtuais) => ({
+        ...contagensAtuais,
+        ...data,
+      }))
       setMensagemErroIndicadores('')
     } catch (error) {
       console.error(`Erro ao classificar como ${destino}:`, error)

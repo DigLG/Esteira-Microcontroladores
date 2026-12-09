@@ -3,7 +3,8 @@ from time import monotonic, sleep
 from flask import Flask, jsonify, request
 from flask import Response, stream_with_context
 from flask_cors import CORS
-from datetime import datetime
+from datetime import datetime, timedelta
+from threading import Lock
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from computer_vision import (
@@ -24,6 +25,10 @@ databank = servidor["DailyLog"]
 registrosDiarios = databank["Daily Log"]
 registrosTotais = databank["Total Log"]
 caixasAvaliadas = databank["Caixas Avaliadas"]
+inicioBackend = datetime.now()
+ultimaHoraPublicada = 0
+avaliadasUltimaHora = 0
+lockContagemHora = Lock()
 
 contagensIniciais = {
     "descarte": 0,
@@ -73,6 +78,29 @@ def obterRegistroTotal():
         )
         registroTotal.update(contagensAusentes)
     return registroTotal
+
+
+def obterAvaliacoesUltimaHora(agora=None):
+    global ultimaHoraPublicada, avaliadasUltimaHora
+
+    agora = agora or datetime.now()
+    horaConcluida = int((agora - inicioBackend).total_seconds() // 3600)
+    if horaConcluida <= 0:
+        return 0
+
+    with lockContagemHora:
+        if horaConcluida > ultimaHoraPublicada:
+            inicioPeriodo = inicioBackend + timedelta(hours=horaConcluida - 1)
+            fimPeriodo = inicioBackend + timedelta(hours=horaConcluida)
+            avaliadasUltimaHora = caixasAvaliadas.count_documents({
+                "data": {
+                    "$gte": inicioPeriodo,
+                    "$lt": fimPeriodo,
+                }
+            })
+            ultimaHoraPublicada = horaConcluida
+
+        return avaliadasUltimaHora
 
 
 obterRegistroTotal()
@@ -177,11 +205,12 @@ def video():
 @app.route('/indicadores')
 def obterIndicadores():
     registro = obterRegistroTotal()
+    agora = datetime.now()
     ultima = ultimaClassificacaoQr
     destinoAtual = ultima["destino"]
     if (
         ultima["instante"] is None
-        or datetime.now().timestamp() * 1000 - ultima["instante"] >= 10000
+        or agora.timestamp() * 1000 - ultima["instante"] >= 10000
     ):
         destinoAtual = "Aguardando classificação"
 
@@ -192,6 +221,7 @@ def obterIndicadores():
     dados.update({
         "destinoAtual": destinoAtual,
         "ultimaLeituraQr": ultima["instante"],
+        "avaliadasUltimaHora": obterAvaliacoesUltimaHora(agora),
     })
     return jsonify(dados)
 
