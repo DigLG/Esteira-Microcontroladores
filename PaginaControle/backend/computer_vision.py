@@ -1,4 +1,4 @@
-__DEBUG = True
+__DEBUG = False
 
 from object import Object
 from threading import Event, Lock, Thread
@@ -25,11 +25,11 @@ from numpy import int32
 picture_delay_seconds: float = 0.05
 
 object_color_range_hsv = (
-    (35, 70, 70),
-    (85, 255, 255),
+    (18, 90, 90),
+    (35, 255, 255),
 )
 
-object_min_area = 50000
+object_min_area = 11000
 
 __qr_code_detector = QRCodeDetector()
 __camera_capture = None
@@ -42,9 +42,7 @@ __latest_frame_lock = Lock()
 __latest_frame: bytes | None = None
 __camera_error: str | None = None
 
-on_object_identified: list[callable] = [
-    # lambda object: __serial.write(f"{object}\n".encode('UTF-8')),
-]
+on_object_identified: list[callable] = []
 '''
 Adicione funções nessa lista para ativarem quando um objeto for identificado (qr code e rotação).
 As funções tem um parâmetro com o objeto identificado.
@@ -57,7 +55,7 @@ __last_identified_rotation: list[list[int]] = None
 __active_qr_code: str | None = None # Mantém o último QR code identificado
 __qr_code_missing_since: float | None = None # Mantém o tempo desde que o QR code foi perdido
 qr_code_reset_delay_seconds = 0.75 # Tempo em segundos para considerar que o QR code foi perdido e resetar o estado
-on_qr_code_detected: list[callable] = [] # Lista de funções a serem chamadas quando um QR code for detectado eada função recebe o QR code como parâmetro
+on_qr_code_detected: list[callable] = [] # Lista de funções a serem chamadas quando um QR code for detectado
 
 
 def get_last_identified_object() -> Object | None:
@@ -71,14 +69,26 @@ def get_last_identified_rotation() -> list[list[int]] | None:
 
 
 def on_movement_detected():
-    global __should_look_for_object
+    global __should_look_for_object, __last_identified_qr_code, __last_identified_rotation
+    global __active_qr_code, __qr_code_missing_since
+    # Permitir uma nova detecção
+
+    __active_qr_code = None
+    __qr_code_missing_since = None
+    __last_identified_qr_code = None
+    __last_identified_rotation = None
     __should_look_for_object = True
 
-
 def on_object_left_detection_area():
-    global __should_look_for_object
+    global __should_look_for_object, __last_identified_qr_code, __last_identified_rotation
+    global __active_qr_code, __qr_code_missing_since
     __should_look_for_object = False
-
+    # Permitir uma nova detecção
+    __active_qr_code = None
+    __qr_code_missing_since = None
+    __last_identified_qr_code = None
+    __last_identified_rotation = None
+    
 
 def __look_for_qr_code(image) -> str | None:
     data, _, _ = __qr_code_detector.detectAndDecode(image)
@@ -114,7 +124,7 @@ def __capture_frames(capture, running_event, session):
     global __last_identified_qr_code, __last_identified_rotation
     global __should_look_for_object
     global __active_qr_code, __qr_code_missing_since
-    
+
     # Captura frames da câmera, detecta QR codes e objetos, chama funções de callback e atualiza o último frame
     try:
         while running_event.is_set():
@@ -122,29 +132,31 @@ def __capture_frames(capture, running_event, session):
             if not success or image is None:
                 __camera_error = 'Falha ao capturar imagem da câmera.'
                 break
-
-            qr_code = __look_for_qr_code(image)
-            if qr_code is not None:
-                __qr_code_missing_since = None
-                if qr_code != __active_qr_code:
-                    __active_qr_code = qr_code
-                    for function in on_qr_code_detected:
-                        function(qr_code)
-                    if __DEBUG:
-                        print(f'QR Code: {qr_code}')
-                if (__DEBUG or __should_look_for_object) and __last_identified_qr_code is None:
-                    __last_identified_qr_code = qr_code
-            elif __active_qr_code is not None:
-                if __qr_code_missing_since is None:
-                    __qr_code_missing_since = monotonic()
-                elif monotonic() - __qr_code_missing_since >= qr_code_reset_delay_seconds:
-                    __active_qr_code = None
-                    __qr_code_missing_since = None
-                    __last_identified_qr_code = None
-
+            # Detecta QR code e objeto apenas se necessário
             if __DEBUG or __should_look_for_object:
+                #print(f"Buscando qr code? = {__should_look_for_object}")
+                qr_code = __look_for_qr_code(image)
+                if qr_code is not None:
+                    __qr_code_missing_since = None
+                    if qr_code != __active_qr_code:
+                        __active_qr_code = qr_code
+                        for function in on_qr_code_detected:
+                            function(qr_code)
+                        if __DEBUG:
+                            print(f'QR Code: {qr_code}')
+                    if __last_identified_qr_code is None:
+                        __last_identified_qr_code = qr_code
+                elif __active_qr_code is not None:
+                    if __qr_code_missing_since is None:
+                        __qr_code_missing_since = monotonic()
+                    elif monotonic() - __qr_code_missing_since >= qr_code_reset_delay_seconds:
+                        __active_qr_code = None
+                        __qr_code_missing_since = None
+                        __last_identified_qr_code = None
+
                 if __last_identified_rotation is None:
                     __last_identified_rotation = __look_for_object(image)
+                    print(image.shape)
                     if __DEBUG and __last_identified_rotation is not None:
                         print(f'Pontos: {__last_identified_rotation}')
 
@@ -170,6 +182,7 @@ def __capture_frames(capture, running_event, session):
                 imshow('Camera', image)
                 if waitKey(1) & 0xFF == ord('q'):
                     break
+
             # Codifica a imagem em JPEG para envio ao cliente
             encoded, frame = imencode('.jpg', image)
             if encoded:
@@ -221,6 +234,7 @@ def start_camera() -> bool:
         __qr_code_missing_since = None
         __last_identified_qr_code = None
         __last_identified_rotation = None
+        
         # Associa a nova thread a uma sessão e a um sinal de execução únicos
         __camera_session += 1
         session = __camera_session
@@ -239,6 +253,7 @@ def start_camera() -> bool:
 def get_latest_frame() -> bytes | None:
     with __latest_frame_lock:
         return __latest_frame
+
 
 def get_camera_error() -> str | None:
     return __camera_error
@@ -259,8 +274,10 @@ def is_camera_session_running(session: int) -> bool:
 
 def stop_camera() -> bool:
     global __camera_capture, __camera_thread, __camera_error
+    global __should_look_for_object
 
     with __camera_state_lock:
+        __should_look_for_object = False # Evita detecções durante encerramento
         __camera_running.clear()
         capture = __camera_capture
         thread = __camera_thread
