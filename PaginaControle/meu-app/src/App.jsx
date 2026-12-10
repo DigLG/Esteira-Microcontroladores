@@ -15,7 +15,8 @@ const enderecoFeed = 'http://localhost:8000/video'
 function App() {
   const [destinoAtual, setDestinoAtual] = useState('Aguardando classificação')
   const [ultimaLeituraQr, setUltimaLeituraQr] = useState(null)
-  const [status, setStatus] = useState('stopped') // estado atual do processo
+  const [status, setStatus] = useState('stopped') // 'stopped' | 'playing' | 'paused'
+  const [cicloEmAndamento, setCicloEmAndamento] = useState(false)
   const [contagens, setContagens] = useState({
     uso: 0,
     conserto: 0,
@@ -23,10 +24,10 @@ function App() {
     total: 0,
     avaliadasUltimaHora: 0,
   })
-  const [mensagemErro, setMensagemErro] = useState('') // texto de erro
+  const [mensagemErro, setMensagemErro] = useState('') // Texto de erro
   const [mensagemErroIndicadores, setMensagemErroIndicadores] = useState('')
   const [indicadoresVisiveis, setIndicadoresVisiveis] = useState(false)
-  const [carregando, setCarregando] = useState(false) // indica se está aguardando resposta do backend
+  const [carregando, setCarregando] = useState(false) // Indica se está aguardando resposta do backend
   const [feedDisponivel, setFeedDisponivel] = useState(false)
   const [erroFeed, setErroFeed] = useState(false)
   const [tentativaFeed, setTentativaFeed] = useState(0)
@@ -46,11 +47,19 @@ function App() {
           const {
             destinoAtual: novoDestinoAtual,
             ultimaLeituraQr: novaUltimaLeituraQr,
+            statusProcesso,
+            cicloEmAndamento: novoCicloEmAndamento,
             ...novasContagens
           } = data
           setContagens(novasContagens)
           setDestinoAtual(novoDestinoAtual)
           setUltimaLeituraQr(novaUltimaLeituraQr)
+          if (statusProcesso) {
+            setStatus(statusProcesso)
+          }
+          if (typeof novoCicloEmAndamento === 'boolean') {
+            setCicloEmAndamento(novoCicloEmAndamento)
+          }
           setMensagemErroIndicadores('')
         }
       } catch (error) {
@@ -86,6 +95,7 @@ function App() {
   }, [ultimaLeituraQr])
 
   useEffect(() => {
+    // Mantém a reconexao do video ativa tanto em 'playing' quanto em 'paused'
     if (status === 'stopped') {
       return
     }
@@ -100,19 +110,23 @@ function App() {
     return () => window.clearTimeout(timeoutId)
   }, [erroFeed, tentativaFeed, status])
 
-  async function handlePlayPause() { // async permite o uso de await dentro da função
+  async function handlePlayPause() {
     setMensagemErro('')
     setCarregando(true)
 
     try {
       const response = await fetch('http://localhost:8000/playpause')
-      if (!response.ok) { // Verifica se a resposta do backend foi bem-sucedida
-        throw new Error(`Backend respondeu com status ${response.status}`) 
+      if (!response.ok) {
+        throw new Error(`Backend respondeu com status ${response.status}`)
       }
       const data = await response.json()
       setStatus(data.status)
+      if (typeof data.cicloEmAndamento === 'boolean') {
+        setCicloEmAndamento(data.cicloEmAndamento)
+      }
+      // Apenas abre nova sessao de video ao sair de 'stopped'
+      // Durante 'paused' o video continua visivel
       if (status === 'stopped' && data.status === 'playing') {
-        // Solicita uma nova conexão de vídeo depois de iniciar novamente
         setFeedDisponivel(false)
         setErroFeed(false)
         setTentativaFeed((tentativaAtual) => tentativaAtual + 1)
@@ -132,10 +146,11 @@ function App() {
     try {
       const response = await fetch('http://localhost:8000/stop')
       const data = await response.json()
-      if (!response.ok) { // Verifica se a resposta do backend foi bem-sucedida
+      if (!response.ok) {
         throw new Error(data.erro || `Backend respondeu com status ${response.status}`)
       }
       setStatus(data.status)
+      setCicloEmAndamento(false)
       setFeedDisponivel(false)
       setErroFeed(false)
     } catch (error) {
@@ -179,7 +194,7 @@ function App() {
   // Status do processo
   const rotulosStatus = {
     playing: 'Em execução',
-    paused: 'Pausado',
+    paused: cicloEmAndamento ? 'Pausando após ciclo atual' : 'Pausado',
     stopped: 'Parado',
   }
 
@@ -200,6 +215,7 @@ function App() {
         <h2>Máquina direcionada para</h2>
         <p>{destinoAtual}</p>
       </section>
+
       {/* Seção de indicadores */}
       <section className="metrics-section" aria-labelledby="metrics-title">
         <div className="metrics-header">
@@ -214,7 +230,6 @@ function App() {
             {indicadoresVisiveis ? 'Ocultar' : 'Mostrar'}
           </button>
         </div>
-        {/* Mostra os indicadores apenas se estiverem visíveis */}
         {indicadoresVisiveis && (
           <div className="metrics-grid" id="metrics-grid">
             {indicadores.map((indicador) => (
@@ -226,7 +241,8 @@ function App() {
           </div>
         )}
       </section>
-      {/* Seção da webcam - Isso provavelmente será alterado no futuro */}
+      
+       {/* Seção da webcam */}
       <section className="webcam-card" aria-labelledby="webcam-title">
         <div className="webcam-header">
           <div>
@@ -280,7 +296,6 @@ function App() {
           disabled={carregando}
         >
           <img className="control-icon" src={playPauseIcon} alt="" />
-          {/* Se status for 'playing', mostra 'Pausar', se for 'paused', mostra 'Continuar' e caso contrário, mostra 'Play' */}
           {status === 'playing' ? 'Pausar' : status === 'paused' ? 'Continuar' : 'Play'}
         </button>
         <button
@@ -293,6 +308,7 @@ function App() {
           Stop
         </button>
       </section>
+      
       {/* Seção de teste de classificação, será removida no futuro */}
       <section className="classification-controls" aria-label="Testes temporários de classificação">
         <p>Testar classificação</p>
