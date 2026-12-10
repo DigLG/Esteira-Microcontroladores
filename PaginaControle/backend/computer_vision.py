@@ -1,4 +1,4 @@
-__DEBUG = True
+__DEBUG = False
 
 from object import Object
 from threading import Event, Lock, Thread
@@ -25,11 +25,11 @@ from numpy import int32
 picture_delay_seconds: float = 0.05
 
 object_color_range_hsv = (
-    (35, 70, 70),
-    (85, 255, 255),
+    (18, 90, 90),
+    (35, 255, 255),
 )
 
-object_min_area = 50000
+object_min_area = 11000
 
 __qr_code_detector = QRCodeDetector()
 __camera_capture = None
@@ -72,12 +72,12 @@ def on_movement_detected():
     global __should_look_for_object, __last_identified_qr_code, __last_identified_rotation
     global __active_qr_code, __qr_code_missing_since
     # Permitir uma nova detecção
+
     __active_qr_code = None
     __qr_code_missing_since = None
     __last_identified_qr_code = None
     __last_identified_rotation = None
     __should_look_for_object = True
-
 
 def on_object_left_detection_area():
     global __should_look_for_object, __last_identified_qr_code, __last_identified_rotation
@@ -88,7 +88,7 @@ def on_object_left_detection_area():
     __qr_code_missing_since = None
     __last_identified_qr_code = None
     __last_identified_rotation = None
-
+    
 
 def __look_for_qr_code(image) -> str | None:
     data, _, _ = __qr_code_detector.detectAndDecode(image)
@@ -134,6 +134,7 @@ def __capture_frames(capture, running_event, session):
                 break
             # Detecta QR code e objeto apenas se necessário
             if __DEBUG or __should_look_for_object:
+                #print(f"Buscando qr code? = {__should_look_for_object}")
                 qr_code = __look_for_qr_code(image)
                 if qr_code is not None:
                     __qr_code_missing_since = None
@@ -155,6 +156,7 @@ def __capture_frames(capture, running_event, session):
 
                 if __last_identified_rotation is None:
                     __last_identified_rotation = __look_for_object(image)
+                    print(image.shape)
                     if __DEBUG and __last_identified_rotation is not None:
                         print(f'Pontos: {__last_identified_rotation}')
 

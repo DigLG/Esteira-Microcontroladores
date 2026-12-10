@@ -26,7 +26,7 @@ def init_arm(port: str | None = None, simulate: bool | None = None) -> PhantomX:
     global __arm
     with __arm_lock:
         if __arm is None:
-            resolved_port = port or os.getenv("PHANTOMX_PORT", "COM54")
+            resolved_port = port or os.getenv("PHANTOMX_PORT", "COM21")
             resolved_sim = (
                 simulate
                 if simulate is not None

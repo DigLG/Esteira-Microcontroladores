@@ -119,7 +119,7 @@ ciclo_em_andamento = False
 objeto_pendente: Object | None = None
 
 # Comunicacao serial com a esteira (Arduino)
-CONVEYOR_PORT = os.getenv("CONVEYOR_PORT", "COM3")
+CONVEYOR_PORT = os.getenv("CONVEYOR_PORT", "COM7")
 CONVEYOR_BAUD = int(os.getenv("CONVEYOR_BAUD", "9600"))
 __serial_esteira: Serial | None = None
 __serial_lock = Lock()
@@ -156,6 +156,7 @@ def enviar_comando_esteira(comando: str) -> bool:
         try:
             conexao.write(f"{comando.strip()}\n".encode("utf-8"))
             conexao.flush()
+            print(f"[esteira] Comando enviado: {comando.strip()}")
             return True
         except SerialException as error:
             print(f"[esteira] Erro ao enviar '{comando}': {error}")
@@ -300,6 +301,7 @@ def tratarObjetoIdentificado(obj: Object):
         if processo_status == "stopped":
             return
         objeto_pendente = obj
+    print(f"[visao] Objeto montado: QR ='{obj.qr_code}, pontos = {obj.rotation_points}")
     # Libera a esteira para levar a caixa da camera ate a garra
     enviar_comando_esteira("OK")
 
