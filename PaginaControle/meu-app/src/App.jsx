@@ -309,37 +309,6 @@ function App() {
         </button>
       </section>
       
-      {/* Seção de teste de classificação, será removida no futuro */}
-      <section className="classification-controls" aria-label="Testes temporários de classificação">
-        <p>Testar classificação</p>
-        <div className="classification-buttons">
-          <button
-            className="classification-button classification-button--uso"
-            type="button"
-            onClick={() => handleClassificar('uso')}
-            disabled={carregando}
-          >
-            Uso
-          </button>
-          <button
-            className="classification-button classification-button--conserto"
-            type="button"
-            onClick={() => handleClassificar('conserto')}
-            disabled={carregando}
-          >
-            Conserto
-          </button>
-          <button
-            className="classification-button classification-button--descarte"
-            type="button"
-            onClick={() => handleClassificar('descarte')}
-            disabled={carregando}
-          >
-            Descarte
-          </button>
-        </div>
-      </section>
-
       {mensagemErro && (
         <p className="error-message" role="alert">
           {mensagemErro}

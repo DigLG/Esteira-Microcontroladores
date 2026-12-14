@@ -14,7 +14,7 @@ __CAMERA_WIDTH_M = 0.15
 __CAMERA_HEIGHT_M = 0.11
 
 __IMAGE_HEIGHT = 480
-__IMAGE_WIDTH = 540
+__IMAGE_WIDTH = 640
 
 __positions_by_state = {
     "confirmar": (0.060, 0.150, -0.051, radians(-81.4)),
@@ -28,7 +28,7 @@ def init_arm(port: str | None = None, simulate: bool | None = None) -> PhantomX:
     global __arm
     with __arm_lock:
         if __arm is None:
-            resolved_port = port or os.getenv("PHANTOMX_PORT", "COM21")
+            resolved_port = port or os.getenv("PHANTOMX_PORT", "COM59")
             resolved_sim = (
                 simulate
                 if simulate is not None
@@ -36,6 +36,7 @@ def init_arm(port: str | None = None, simulate: bool | None = None) -> PhantomX:
             )
             __arm = PhantomX(port=resolved_port, simulate=resolved_sim)
             __arm.home()
+            __arm.move_to(0.108, 0.125, 0.179, radians(-0.5))
         return __arm
 
 
@@ -88,12 +89,6 @@ def on_object_detected(object: Object) -> bool:
             return False
 
         __arm.move_to(x=0.210, y=0.068, z=0.096, pitch=radians(-18.1))
-        if __abort_event.is_set():
-            arm.open_gripper()
-            arm.home()
-            return False
-
-        __arm.move_to(0.108, 0.125, 0.179, radians(-0.5))
         if __abort_event.is_set():
             arm.open_gripper()
             arm.home()

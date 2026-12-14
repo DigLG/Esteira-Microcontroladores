@@ -116,10 +116,10 @@ obterRegistroTotal()
 processo_lock = Lock()
 processo_status = "stopped"
 ciclo_em_andamento = False
-objeto_pendente: Object | None = None
+garra_ocupada = False
 
 # Comunicacao serial com a esteira (Arduino)
-CONVEYOR_PORT = os.getenv("CONVEYOR_PORT", "COM7")
+CONVEYOR_PORT = os.getenv("CONVEYOR_PORT", "COM57")
 CONVEYOR_BAUD = int(os.getenv("CONVEYOR_BAUD", "9600"))
 __serial_esteira: Serial | None = None
 __serial_lock = Lock()
@@ -172,10 +172,13 @@ def _executar_garra(obj: Object):
             print("[arm] Movimento interrompido por Stop.")
     except Exception as error:
         print(f"[arm] Falha durante operacao da garra: {error}")
+    finally:
+        with processo_lock:
+            garra_ocupada = False
 
 
 def _tratar_evento_esteira(linha: str):
-    global ciclo_em_andamento, objeto_pendente
+    global ciclo_em_andamento
 
     if not linha:
         return
@@ -186,24 +189,11 @@ def _tratar_evento_esteira(linha: str):
             if processo_status == "stopped":
                 return
             ciclo_em_andamento = True
-            objeto_pendente = None
         on_movement_detected()
-
-    elif linha == "EVENT:CHEGOU_GARRA":
-        with processo_lock:
-            if processo_status == "stopped":
-                return
-            obj = objeto_pendente
-            objeto_pendente = None
-        if obj is not None:
-            Thread(target=_executar_garra, args=(obj,), daemon=True).start()
-        else:
-            print("[esteira] Caixa chegou na garra sem objeto identificado.")
-
+        
     elif linha == "EVENT:CICLO_CONCLUIDO":
         with processo_lock:
             ciclo_em_andamento = False
-            objeto_pendente = None
         on_object_left_detection_area()
 
 
@@ -296,14 +286,14 @@ def classificarQrCode(textoQr):
 
 
 def tratarObjetoIdentificado(obj: Object):
-    global objeto_pendente
+    global garra_ocupada
     with processo_lock:
-        if processo_status == "stopped":
+        if processo_status == "stopped" or garra_ocupada:
             return
-        objeto_pendente = obj
+        garra_ocupada = True
     print(f"[visao] Objeto montado: QR ='{obj.qr_code}, pontos = {obj.rotation_points}")
     # Libera a esteira para levar a caixa da camera ate a garra
-    enviar_comando_esteira("OK")
+    Thread(target = _executar_garra, args = (obj,), daemon = True).start()
 
 
 on_qr_code_detected.append(classificarQrCode)
@@ -431,12 +421,12 @@ def playpause():
 
 @app.route('/stop')
 def stop():
-    global processo_status, ciclo_em_andamento, objeto_pendente
+    global processo_status, ciclo_em_andamento, garra_ocupada
 
     with processo_lock:
         processo_status = "stopped"
         ciclo_em_andamento = False
-        objeto_pendente = None
+        garra_ocupada = False
 
     on_object_left_detection_area()
     enviar_comando_esteira("STOP")

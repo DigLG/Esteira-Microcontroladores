@@ -247,59 +247,6 @@
   background: #c82333;
 }
 
-/* Estilos para os botões de teste de classificação, serão removidos no futuro */
-.classification-controls {
-  margin-top: 20px;
-  padding: 16px;
-  border: 1px dashed var(--border);
-  border-radius: 12px;
-}
-
-.classification-controls p {
-  margin: 0 0 12px;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.classification-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.classification-button {
-  min-width: 110px;
-  padding: 10px 16px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.classification-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-
-.classification-button--uso {
-  color: #176b36;
-  border-color: #a7d9b6;
-  background: #eaf7ee;
-}
-
-.classification-button--conserto {
-  color: #805500;
-  border-color: #ead49a;
-  background: #fff7df;
-}
-
-.classification-button--descarte {
-  color: #b42318;
-  border-color: #efb4ad;
-  background: #fff1f0;
-}
 
 .error-message { /* Cor da mensagem de erro e margem superior dela */
   margin-top: 16px;
