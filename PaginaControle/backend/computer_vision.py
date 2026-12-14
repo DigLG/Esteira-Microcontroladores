@@ -29,7 +29,7 @@ object_color_range_hsv = (
     (35, 255, 255),
 )
 
-object_min_area = 40000
+object_min_area = 11000
 
 __qr_code_detector = QRCodeDetector()
 __camera_capture = None
