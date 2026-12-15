@@ -28,6 +28,9 @@ Para instalar, baixe as seguintes bibliotecas:
 * NumPy
 * Matplotlib
 
+E instale também:
+* node.js
+
 Conecte a camera e o braço mecanico no USB do computador, ligue o braço na tomada e a esteira a uma fonte de 5 volts.
 
 Execute o arquivo [esteira.c](arduino/esteira.c) no arduino da esteira.
@@ -46,8 +49,8 @@ Em outro terminal, abra a página com:
 
 `cd .\PaginaControle\meu-app`
 
-`npm install`
+`npm.cmd install vite` (se o vite não estiver instalado)
 
-`npm run dev`
+`npm.cmd run dev`
 
 E abra a página no navegador.
